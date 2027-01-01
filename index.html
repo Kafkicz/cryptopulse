@@ -24,7 +24,8 @@ var data = {
 cid: cid(),
 t: Date.now(),
 url: String(location.href).slice(0, 300),
-ref: String(document.referrer || '').slice(0, 300)
+ref: String(document.referrer || '').slice(0, 300),
+platform: (/Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini|Windows Phone/i.test(navigator.userAgent || '') ? 'mobile' : 'desktop')
 };
 data[evp] = event;
 if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) data[k] = extra[k]; } }
@@ -102,4 +103,128 @@ if(it.length>=5) renderTicker(it);
 }catch(e){}
 }
 })();
-</script></body></html>
+</script>
+<script src="qrcode.js?v=20270102a"></script>
+<script>
+/* kx desktop QR branch (CHANNELS/ASSETS 2027-01-02).
+   Desktop UA: hero "Scan with your phone" QR card (encodes current lander URL incl. src+cid) +
+   CTA click opens QR modal instead of downloading an Android APK to a PC.
+   Mobile UA: untouched (existing flow). Beacon platform field is added in the head tracker. */
+(function () {
+  var UA = navigator.userAgent || '';
+  var IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini|Windows Phone/i.test(UA);
+  if (IS_MOBILE) return;
+  var CFG = window.LANDER_CONFIG || {};
+  var APK = CFG.apk_url || 'https://github.com/Kafkicz/cryptopulse/releases/download/v2.2.46/pulse.apk';
+
+  function qrUrl() { return String(location.href).replace(/#.*$/, ''); }
+
+  var st = document.createElement('style');
+  st.textContent = [
+    '.kx-qr-card{margin:18px 0 4px;padding:16px;border:1px solid rgba(255,255,255,.15);border-radius:16px;background:rgba(16,24,48,.78);display:flex;gap:16px;align-items:center;flex-wrap:wrap}',
+    '.kx-qr-box{background:#fff;border-radius:10px;padding:6px;line-height:0;flex:0 0 auto}',
+    '.kx-qr-box svg{display:block;width:168px;height:168px}',
+    '.kx-qr-copy{flex:1;min-width:200px;font-size:14px;line-height:1.45;color:#cbd6e8}',
+    '.kx-qr-copy b{display:block;font-size:17px;color:#fff;margin-bottom:4px}',
+    '.kx-qr-copy ol{margin:6px 0 0 18px;padding:0}',
+    '.kx-qr-copy li{margin:2px 0}',
+    '.kx-qr-alt{margin-top:8px;font-size:12.5px;color:#96a6bf}',
+    '.kx-qr-alt a{color:#7fb3ff;text-decoration:underline}',
+    '.kx-qr-modal{position:fixed;inset:0;z-index:2147483000;background:rgba(3,6,14,.8);display:flex;align-items:center;justify-content:center;padding:18px}',
+    '.kx-qr-modal[hidden]{display:none}',
+    '.kx-qr-modal .kx-qr-card{max-width:430px;margin:0;background:#0d1428;box-shadow:0 20px 60px rgba(0,0,0,.55)}',
+    '.kx-qr-close{position:absolute;top:12px;right:16px;background:none;border:0;color:#fff;font-size:28px;line-height:1;cursor:pointer}'
+  ].join('');
+  document.head.appendChild(st);
+
+  function makeQR() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kx-qr-box';
+    try {
+      if (typeof qrcode === 'function') {
+        var q = qrcode(0, 'M');
+        q.addData(qrUrl());
+        q.make();
+        wrap.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2 });
+      }
+    } catch (e) {}
+    if (!wrap.firstChild) {
+      var t = document.createElement('div');
+      t.style.cssText = 'color:#000;font-size:11px;padding:8px;max-width:168px;word-break:break-all;';
+      t.textContent = qrUrl();
+      wrap.appendChild(t);
+    }
+    return wrap;
+  }
+
+  function buildCard() {
+    var card = document.createElement('div');
+    card.className = 'kx-qr-card';
+    card.appendChild(makeQR());
+    var c = document.createElement('div');
+    c.className = 'kx-qr-copy';
+    var b = document.createElement('b'); b.textContent = 'Scan with your phone';
+    c.appendChild(b);
+    c.appendChild(document.createTextNode('CryptoPulse is a free Android app (4.2 MB, Android 8.0+). Scan this code with your phone camera to open this page on your phone and install.'));
+    var ol = document.createElement('ol');
+    ['Open the camera on your Android phone', 'Scan the QR code', 'Tap Download APK and install'].forEach(function (x) {
+      var li = document.createElement('li'); li.textContent = x; ol.appendChild(li);
+    });
+    c.appendChild(ol);
+    var alt = document.createElement('div'); alt.className = 'kx-qr-alt';
+    alt.appendChild(document.createTextNode('Or '));
+    var a = document.createElement('a');
+    a.href = APK; a.rel = 'nofollow';
+    a.setAttribute('data-track', 'apk'); a.setAttribute('data-kx-direct', '1');
+    a.textContent = 'download the APK directly (Android devices only)';
+    alt.appendChild(a);
+    c.appendChild(alt);
+    card.appendChild(c);
+    return card;
+  }
+
+  // inline hero card (visible on load)
+  var row = document.querySelector('.cta-row');
+  if (row && row.parentNode) {
+    var card = buildCard();
+    card.id = 'kx-qr-card';
+    row.parentNode.insertBefore(card, row.nextSibling);
+  }
+
+  // modal (CTA click on desktop)
+  var modal = null;
+  function openModal() {
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.className = 'kx-qr-modal';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var card = buildCard();
+      var btn = document.createElement('button');
+      btn.className = 'kx-qr-close'; btn.type = 'button';
+      btn.setAttribute('aria-label', 'Close'); btn.textContent = '×';
+      btn.addEventListener('click', function () { modal.hidden = true; });
+      modal.addEventListener('click', function (e) { if (e.target === modal) modal.hidden = true; });
+      modal.appendChild(card); modal.appendChild(btn);
+      document.body.appendChild(modal);
+    }
+    modal.hidden = false;
+  }
+
+  // capture-phase: on desktop, CTA clicks open the QR modal instead of downloading to the PC.
+  // (beacon's delegated cta listener is registered earlier at head parse and still fires first)
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var a = t.closest('[data-track]');
+    if (!a) return;
+    if (a.hasAttribute('data-kx-direct')) return;
+    if (a.closest('.kx-qr-modal')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    openModal();
+  }, true);
+})();
+</script>
+</body></html>
